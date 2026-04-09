@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>HAPI FHIR 數據讀取器</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f7f6; padding: 30px; }
+        .container { max-width: 900px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h2 { color: #2980b9; border-bottom: 2px solid #3498db; padding-bottom: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; border: 1px solid #eee; text-align: left; font-size: 0.9em; }
+        th { background: #3498db; color: white; }
+        .tag { background: #e8f4fd; color: #2980b9; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; margin-right: 5px; border: 1px solid #d1e9f9; }
+        .loading { color: #888; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>📊 HAPI FHIR 即時數據 (QuestionnaireResponse)</h2>
+    <p>以下是從 <code style="background:#eee;padding:2px 5px;">hapi.fhir.org</code> 抓取的最新 10 筆資料：</p>
+    <button onclick="fetchHapiData()">🔄 重新整理資料</button>
+    
+    <div id="status" class="loading">正在連線至 HAPI FHIR...</div>
+
+    <table id="resultTable" style="display:none;">
+        <thead>
+            <tr>
+                <th>Resource ID</th>
+                <th>Authored (時間)</th>
+                <th>問卷內容</th>
+            </tr>
+        </thead>
+        <tbody id="dataBody"></tbody>
+    </table>
+</div>
+
+<script>
+    const HAPI_URL = 'https://hapi.fhir.org/baseR4/QuestionnaireResponse?_sort=-_lastUpdated&_count=10';
+
+    async function fetchHapiData() {
+        const status = document.getElementById('status');
+        const table = document.getElementById('resultTable');
+        const tbody = document.getElementById('dataBody');
+        
+        status.innerText = "正在抓取雲端資料...";
+        status.style.display = "block";
+        table.style.display = "none";
+        tbody.innerHTML = "";
+
+        try {
+            const response = await fetch(HAPI_URL);
+            const bundle = await response.json();
+
+            if (!bundle.entry || bundle.entry.length === 0) {
+                status.innerText = "目前伺服器上沒有資料。";
+                return;
+            }
+
+            bundle.entry.forEach(entry => {
+                const res = entry.resource;
+                const tr = document.createElement('tr');
+                
+                // 解析問卷內容
+                let answersHtml = "";
+                if (res.item) {
+                    res.item.forEach(it => {
+                        const val = it.answer ? it.answer[0].valueInteger : "無分數";
+                        answersHtml += `<span class="tag"><strong>${it.text}</strong>: ${val}</span>`;
+                    });
+                }
+
+                tr.innerHTML = `
+                    <td><a href="https://hapi.fhir.org/baseR4/QuestionnaireResponse/${res.id}?_format=json" target="_blank">${res.id}</a></td>
+                    <td>${res.authored ? new Date(res.authored).toLocaleString() : "未知"}</td>
+                    <td>${answersHtml}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            status.style.display = "none";
+            table.style.display = "table";
+        } catch (error) {
+            status.innerText = "❌ 無法連線至 HAPI 伺服器，請檢查網路。";
+            console.error(error);
+        }
+    }
+
+    // 網頁開啟時自動執行一次
+    fetchHapiData();
+</script>
+
+</body>
+</html>

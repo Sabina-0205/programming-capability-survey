@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FHIR 公開伺服器提交測試</title>
+    <style>
+        :root { --primary-color: #3498db; --bg-color: #f0f3f5; }
+        body { font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; background-color: var(--bg-color); display: flex; justify-content: center; padding: 20px; }
+        .card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 650px; width: 100%; }
+        h2 { text-align: center; color: var(--primary-color); }
+        .description { background: #e8f4fd; padding: 12px; border-radius: 8px; font-size: 0.85em; margin-bottom: 20px; border-left: 5px solid var(--primary-color); line-height: 1.6; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 8px; text-align: center; border-bottom: 1px solid #eee; }
+        th { background: #f8f9fa; color: #7f8c8d; font-size: 0.9em; }
+        .lang-column { text-align: left; font-weight: bold; color: #34495e; width: 30%; }
+        .category-row { background: #fdfdfd; text-align: left; padding: 8px; font-weight: bold; color: #bdc3c7; font-size: 0.75em; letter-spacing: 1px; }
+        .submit-btn { display: block; width: 100%; padding: 15px; background: var(--primary-color); color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 25px; transition: 0.2s; }
+        .submit-btn:hover { background: #2980b9; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>🏥 FHIR 公開伺服器提交 (HAPI)</h2>
+    <div class="description">
+        <strong>評分標準：</strong> 0:無接觸 | 1:入門 | 2:初級 | 3:中級 | 4:高級<br>
+        資料將直接傳送到 <strong>HAPI FHIR Public Server (R4)</strong>。
+    </div>
+
+    <form id="surveyForm">
+        <table>
+            <thead>
+                <tr><th>核心技術</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th></tr>
+            </thead>
+            <tbody id="matrixBody"></tbody>
+        </table>
+        <button type="submit" class="submit-btn">傳送至 HAPI FHIR 伺服器</button>
+    </form>
+</div>
+
+<script>
+    // 更新後的精簡主流語言清單
+    const surveyConfig = [
+        { category: "網頁前端", langs: ["HTML/CSS", "JavaScript", "TypeScript"] },
+        { category: "後端與通用", langs: ["Python", "Java", "C/C++", "C#"] },
+        { category: "資料庫與移動端", langs: ["SQL", "Swift", "Kotlin"] }
+    ];
+
+    const matrixBody = document.getElementById('matrixBody');
+
+    // 動態生成表格
+    surveyConfig.forEach(group => {
+        const catRow = document.createElement('tr');
+        catRow.innerHTML = `<td colspan="6" class="category-row">${group.category}</td>`;
+        matrixBody.appendChild(catRow);
+
+        group.langs.forEach(lang => {
+            const tr = document.createElement('tr');
+            let html = `<td class="lang-column">${lang}</td>`;
+            for (let i = 0; i <= 4; i++) {
+                html += `<td><input type="radio" name="${lang}" value="${i}" ${i===0?'checked':''}></td>`;
+            }
+            tr.innerHTML = html;
+            matrixBody.appendChild(tr);
+        });
+    });
+
+    document.getElementById('surveyForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        
+        const fhirResponse = {
+            "resourceType": "QuestionnaireResponse",
+            "status": "completed",
+            "authored": new Date().toISOString(),
+            "item": []
+        };
+
+        for (let [lang, level] of formData.entries()) {
+            fhirResponse.item.push({
+                "linkId": lang.toLowerCase().replace(/[^a-z0-9]/g, '-'),
+                "text": lang,
+                "answer": [{ "valueInteger": parseInt(level) }]
+            });
+        }
+
+        const HAPI_URL = 'https://hapi.fhir.org/baseR4/QuestionnaireResponse';
+
+        try {
+            const response = await fetch(HAPI_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/fhir+json' },
+                body: JSON.stringify(fhirResponse)
+            });
+
+            if (!response.ok) throw new Error('伺服器拒絕接收');
+
+            const result = await response.json();
+            alert(`提交成功！\n您的 FHIR Resource ID 是: ${result.id}`);
+            
+            if(confirm("想去 HAPI 官網查看剛提交的原始 JSON 嗎？")) {
+                window.open(`https://hapi.fhir.org/baseR4/QuestionnaireResponse/${result.id}?_format=json`, '_blank');
+            }
+        } catch (error) {
+            alert("❌ 提交失敗：請檢查網路連線。");
+        }
+    };
+</script>
+
+</body>
+</html>
